@@ -1,85 +1,66 @@
 <?php
-$page = elgg_extract('guid', $vars);
-$entity = get_entity($page);
-if ($entity && $entity->getType() === 'object') {
-	$subtype = $entity->getSubtype();
-	$container = $entity->getContainerEntity();
-	$group = $entity->getContainerEntity();
-	switch ($subtype) {
-		case 'image':
-		{
-			elgg_push_breadcrumb(elgg_echo('photos'), 'photos/siteimagesall');
-			elgg_push_breadcrumb(elgg_echo('tidypics:albums'), 'photos/all');
-			$subtype = 'photos';
-			$group = get_entity($container->container_guid);
-			break;
-		}
-		case 'page':
-		{
-			elgg_push_breadcrumb(elgg_echo('pages'), 'pages/all');
-			$subtype = 'pages';
-			break;
-		}
-		case 'videolist_item':
-		{
-			elgg_push_breadcrumb(elgg_echo('videolist'), 'videolist/all');
-			$subtype = 'videolist';
-			break;
-		}
-		case 'bookmarks':
-		{
-			elgg_push_breadcrumb(elgg_echo('bookmarks'), 'bookmarks/all');
-			break;
-		}
-		case 'file':
-		{
-			elgg_push_breadcrumb(elgg_echo('file'), 'file/all');
-			break;
-		}
-		case 'blog':
-		{
-			elgg_push_breadcrumb(elgg_echo('blog'), 'blog/all');
-			break;
-		}
-		default:
-		break;
+
+use function RelatedItems\get_related_entities;
+use function RelatedItems\subtype_label;
+
+$entity = elgg_entity_gatekeeper((int) elgg_extract('guid', $vars), 'object');
+$subtype = $entity->getSubtype();
+$container = $entity->getContainerEntity();
+$group = $container;
+$collection_subtype = $subtype;
+
+if ($subtype === 'image' && $container instanceof \ElggObject && $container->getSubtype() === 'album') {
+	if (elgg_route_exists('collection:object:image:all')) {
+		elgg_push_breadcrumb(elgg_echo('photos'), elgg_generate_url('collection:object:image:all'));
 	}
-
-	if ($group instanceof ElggGroup) { //container
-		elgg_push_breadcrumb($group->name, $subtype . "/group/$group->guid");
-	} else {
-		$owner = $entity->getOwnerEntity();
-		elgg_push_breadcrumb($owner->name,  $subtype . "/owner/$owner->username");
-	}
-	if ($subtype === 'photos') { // album
-		elgg_push_breadcrumb($container->getTitle(), $container->getURL());
-	}
-
-	elgg_push_breadcrumb(elgg_get_excerpt($entity->title, 75), $entity->getURL()); // item
-   // elgg_push_breadcrumb(elgg_echo('related-items:title'));
-	$offset = (integer) max(get_input('offset', 0), 0);
-	$limit = 10;
-	$entity_list = get_related_entities($entity, $limit, false, $offset);
-
-	if ($entity_list) {
-		$title = elgg_echo('related-items:title');
-		$content = elgg_view_entity_list($entity_list, [
-			'count' => get_related_entities($entity, 0, true, 0),
-			'offset' => $offset,
-			'limit' => $limit,
-			'full_view' => false,
-			'list_type_toggle' => false,
-			'pagination' => true]);
-	} else {
-		$title = elgg_echo('related-items:title');
-		$content = elgg_echo('related-items:none');
-	}
-
-	$layout = elgg_view_layout('default', [
-		'title' => $title,
-		'content' => $content,
-		'filter' => false,
-	]);
-
-	echo elgg_view_page($title, $layout);
+	$collection_subtype = 'album';
+	$group = $container->getContainerEntity();
 }
+
+$collection_route = "collection:object:{$collection_subtype}";
+if (elgg_route_exists("{$collection_route}:all")) {
+	elgg_push_breadcrumb(subtype_label($collection_subtype), elgg_generate_url("{$collection_route}:all"));
+}
+
+if ($group instanceof \ElggGroup) { //container
+	if (elgg_route_exists("{$collection_route}:group")) {
+		$url = elgg_generate_url("{$collection_route}:group", ['guid' => $group->guid]);
+		elgg_push_breadcrumb($group->getDisplayName(), $url);
+	}
+} else {
+	$owner = $entity->getOwnerEntity();
+	if ($owner instanceof \ElggUser && elgg_route_exists("{$collection_route}:owner")) {
+		$url = elgg_generate_url("{$collection_route}:owner", ['username' => $owner->username, 'guid' => $owner->guid]);
+		if ($url) {
+			elgg_push_breadcrumb($owner->getDisplayName(), $url);
+		}
+	}
+}
+
+if ($subtype === 'image' && $collection_subtype === 'album') { // album
+	elgg_push_breadcrumb($container->getDisplayName(), $container->getURL());
+}
+
+elgg_push_breadcrumb(elgg_get_excerpt($entity->getDisplayName(), 75), $entity->getURL()); // item
+// elgg_push_breadcrumb(elgg_echo('related-items:title'));
+
+$offset = max(0, (int) get_input('offset', 0));
+$limit = 10;
+$entities = get_related_entities($entity, $limit, false, $offset);
+$is_related = elgg_get_plugin_setting('select_related', 'related-items') === 'related';
+$title = elgg_echo($is_related ? 'related-items:title' : 'related-items:more-items');
+
+$content = elgg_view_entity_list($entities, [
+	'count' => get_related_entities($entity, $limit, true),
+	'offset' => $offset,
+	'limit' => $limit,
+	'full_view' => false,
+	'list_type_toggle' => false,
+	'pagination' => true,
+	'no_results' => elgg_echo($is_related ? 'related-items:none' : 'related-items:more-none'),
+]);
+
+echo elgg_view_page($title, [
+	'content' => $content,
+	'filter' => false,
+]);

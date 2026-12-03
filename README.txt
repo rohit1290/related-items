@@ -1,11 +1,12 @@
 =============================
 PLUGIN NAME
 =============================
-related items
+Related Items
 
 =============================
 PLUGIN DESCRIPTION
 =============================
 
-adds an area for all major elgg entity types that renders a list of related items from the installation, matched by tags.
-the greater the number of matching tags between the presently viewed item and the others in the site, the more 'related' they are identified to be.
+Displays a grid of related items on selected Elgg content pages. Items with more
+tags in common with the current item appear first. The More items setting
+displays items without requiring matching tags.

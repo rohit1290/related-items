@@ -1,3 +1,5 @@
+// Retired after the settings form switched to Elgg checkbox fields.
+/*
 define(function(require) {
 	var $ = require('jquery');
 	var elgg = require('elgg');
@@ -34,3 +36,4 @@ define(function(require) {
 		});
 	});
 });
+*/

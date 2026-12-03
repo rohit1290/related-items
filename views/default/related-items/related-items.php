@@ -1,165 +1,138 @@
 <?php
-$renderto_subtypes = array_filter(explode(',', elgg_get_plugin_setting('renderto_subtypes', 'related-items')));
-if (in_array($vars['entity']->getSubtype(), $renderto_subtypes)) {
-	$max_related_items = elgg_get_plugin_setting('max_items', 'related-items');
-	$related_items = get_related_entities($vars['entity'], intval($max_related_items), false, 0);
-	if (!$related_items === false) {
-		$total_related_items = get_related_entities($vars['entity'], 0, true, 0);
-		$select_related = elgg_get_plugin_setting('select_related', 'related-items');
-		$show_names = elgg_get_plugin_setting('show_names', 'related-items');
-		$show_dates = elgg_get_plugin_setting('show_dates', 'related-items');
-		$show_timestamps = elgg_get_plugin_setting('show_timestamps', 'related-items');
-		$show_tags = elgg_get_plugin_setting('show_tags', 'related-items');
-		$show_types = elgg_get_plugin_setting('show_types', 'related-items');
-		$show_icons = elgg_get_plugin_setting('show_icons', 'related-items');
-		$column_count = elgg_get_plugin_setting('column_count', 'related-items');
-		$width = ((100 / $column_count) - ($column_count));
-		$jquery_height = elgg_get_plugin_setting('jquery_height', 'related-items');
-		$related_items_count = count($related_items);
-		$elgg_path = elgg_get_site_url();
 
-				echo '<div class="elgg-related-items">';
-		echo "<div class='elgg-related-items-title'>";
-		if ($select_related === 'related') {
-			echo elgg_echo('related-items:title');
-			echo "<div class='elgg-related-items-title-icon'></div>";
-		} else {
-			echo elgg_echo('related-items:more-items');
-		}
-		echo "</div>";
+use function RelatedItems\get_related_entities;
+use function RelatedItems\normalize_tags;
+use function RelatedItems\parse_subtypes;
+use function RelatedItems\subtype_label;
 
-		if (($total_related_items > $related_items_count)&&($select_related === 'related')) {
-			echo "<div class='elgg-related-items-all-link'>";
-			echo elgg_view('output/url', [
-					'href' => $elgg_path . 'related/' . $vars['entity']->guid,
-					'text' => elgg_echo('related-items:view-all', [$total_related_items]),
-					'is_trusted' => true,]);
-			echo "</div>";
-		}
-
-		echo '<div class="elgg-related-items-list">';
-
-		foreach ($related_items as $related_item) {
-			if ($related_item && $related_item->getType() === 'object') { // ensure the item is not a group or other object type
-				$owner = $related_item->getOwnerEntity();
-				$icon_url = '';
-				$icon = null;
-				$this_subtype = $related_item->getSubtype();
-				echo '<div class="elgg-related-item elgg-related-' . $this_subtype .'" onclick="location.href=\''. $related_item->getURL() . '\';" style="width:' . $width . '%;">';
-
-				if ($show_icons ==='yes') {
-					switch ($this_subtype) {
-						case 'image':
-						{
-								$icon_url = $elgg_path . "photos/thumbnail/" . $related_item->getGUID() . "/small/";
-								break;
-						}
-						case 'album':
-						{
-							$cover_guid = $related_item->getCoverImageGuid();
-							if($cover_guid > 0) {
-								$album_cover = get_entity($cover_guid);
-								if ($album_cover->getSubtype() === 'image') {
-									$icon_url = $elgg_path . "photos/thumbnail/" . $cover_guid . "/small/";
-									break;
-								}
-							}
-						}
-						case 'bookmarks':
-						case 'videolist_item':
-						case 'izap_videos':
-						{
-							$icon_url = $related_item->getIconURL('small');
-							$icon_url = $icon_url ?: '';
-							break;
-						}
-						case 'file':
-						{
-							if (elgg_is_active_plugin('multimedia')) {
-								$icon_url = $related_item->getIconURL('small');
-								$icon_url = $icon_url ?: '';
-							}
-							break;
-						}
-						case 'blog':
-						{
-							if ($related_item->icontime) {
-								$icon_url = $related_item->getIconURL('small');
-							} else {
-								$icon_url = $owner->getIconURL('small');
-							}
-							break;
-						}
-						default:
-						{
-							break;
-						}
-					}
-					if (empty($icon_url)) {
-						$icon_url = $owner->getIconURL('small');
-					}
-
-					$img = "<div class=\"elgg-related-item-icon-holder\"><a href=\"" . $related_item->getURL() . "\"><img src=\"". $icon_url . "\" class=\"elgg-related-item-icon elgg-related-" . $this_subtype . "-icon\"/ width=\"10\" height=\"20\"></a></div>";
-					echo $img;
-				}
-				$type_label = elgg_echo('item:object:' . $this_subtype);
-
-								echo '<div class="elgg-related-item-title">';
-				if ($related_item->title) {
-					echo '<a href="' . $related_item->getURL() . '"><b>' . elgg_get_excerpt($related_item->title, 100) . "</b></a>";
-				}
-				if ($show_names ==='yes') {
-					echo "<p class='small'>" . elgg_echo ('by') . ' ' . $owner->name . "</p>";
-				}
-
-				if ($show_dates ==='yes') {
-					if ($show_timestamps === 'yes') {
-						$time = date("D, d M y H:i:s", $related_item->time_created);
-					} else {
-						$time = elgg_view_friendly_time($related_item->time_created);
-					}
-					echo "<p class='small'>" . $time . "</p>";
-				}
-
-				if ($show_tags ==='yes') {
-					$matched_tags = [];
-					if (!is_array($related_item->tags)) {
-						$related_item_tags = [$related_item->tags];
-					} else {
-						$related_item_tags = $related_item->tags;
-					}
-
-					if (is_array($vars['entity']->tags)) {
-						foreach ($related_item_tags as $tag_to_compare) {
-							if (in_array($tag_to_compare, $vars['entity']->tags)) {
-								$matched_tags[] = $tag_to_compare;
-							}
-						}
-					} else {
-						if ($vars['entity']->tags == $related_item_tags) {
-							$matched_tags[] = $tag_to_compare;
-						}
-					}
-					$tag_output = "<p class='small'>";
-					$tag_output .= elgg_view('output/tags', ['value'=>$matched_tags]);
-					$tag_output .= "</p>";
-					echo $tag_output;
-				}
-
-				if ($show_types === 'yes') {
-					echo "<div class='elgg-related-item-subtype'><p class='small'>" . $type_label . "</p></div>";
-				}
-
-				echo "</div>";
-				echo '<div class="clearfloat"></div>';
-				echo "</div>";
-			}
-		} // end loop
-		echo '</div></div>';
-		return true;
-	} else {
-		return false;
-	}
-} else {
-	return false;
+$entity = elgg_extract('entity', $vars);
+if (!$entity instanceof \ElggObject) {
+	return;
 }
+
+$plugin = elgg_get_plugin_from_id('related-items');
+$renderto_subtypes = parse_subtypes($plugin->getSetting('renderto_subtypes'));
+if (!in_array($entity->getSubtype(), $renderto_subtypes, true)) {
+	return;
+}
+
+$limit = max(1, (int) $plugin->getSetting('max_items'));
+$related_items = get_related_entities($entity, $limit);
+if (!$related_items) {
+	return;
+}
+
+$is_related = $plugin->getSetting('select_related') === 'related';
+$show_names = $plugin->getSetting('show_names') === 'yes';
+$show_dates = $plugin->getSetting('show_dates') === 'yes';
+$show_timestamps = $plugin->getSetting('show_timestamps') === 'yes';
+$show_tags = $plugin->getSetting('show_tags') === 'yes';
+$show_types = $plugin->getSetting('show_types') === 'yes';
+$show_icons = $plugin->getSetting('show_icons') === 'yes';
+$column_count = max(1, min(4, (int) $plugin->getSetting('column_count')));
+// $jquery_height = elgg_get_plugin_setting('jquery_height', 'related-items'); // The grid sizes items in CSS.
+$current_tags = array_map('elgg_strtolower', normalize_tags($entity->tags));
+$encode = ['encode_text' => true];
+
+$title = elgg_echo($is_related ? 'related-items:title' : 'related-items:more-items');
+// The old title icon had no image or content.
+// echo "<div class='elgg-related-items-title-icon'></div>";
+$header = elgg_format_element('h2', ['class' => 'elgg-related-items-title'], $title, $encode);
+
+if ($is_related && count($related_items) === $limit) {
+	$total = get_related_entities($entity, $limit, true);
+	if ($total > count($related_items)) {
+		$header .= elgg_view('output/url', [
+			'href' => elgg_generate_url('collection:object:related', ['guid' => $entity->guid]),
+			'text' => elgg_echo('related-items:view-all', [$total]),
+			'class' => 'elgg-related-items-all-link',
+		]);
+	}
+}
+
+$cards = '';
+foreach ($related_items as $related_item) {
+	if (!$related_item instanceof \ElggObject) { // ensure the item is not a group or other object type
+		continue;
+	}
+
+	$owner = $related_item->getOwnerEntity();
+	$subtype = $related_item->getSubtype();
+	$label = subtype_label($subtype);
+	$url = $related_item->getURL();
+	$item_title = elgg_get_excerpt($related_item->getDisplayName(), 100) ?: $label;
+
+	$icon = '';
+	if ($show_icons) {
+		$icon_url = match ($subtype) {
+			'bookmarks', 'videolist_item', 'izap_videos', 'image' => $related_item->getIconURL('small'),
+			'file' => elgg_is_active_plugin('multimedia') ? $related_item->getIconURL('small') : '',
+			default => $related_item->hasIcon('small') ? $related_item->getIconURL('small') : '',
+		};
+		if (!$icon_url && $subtype === 'album' && is_callable([$related_item, 'getCoverImageGuid'])) {
+			$cover_guid = (int) $related_item->getCoverImageGuid();
+			$cover = $cover_guid > 0 ? get_entity($cover_guid) : null;
+			if ($cover instanceof \ElggObject && $cover->getSubtype() === 'image') {
+				$icon_url = $cover->getIconURL('small');
+			}
+		}
+		$icon_url = $icon_url ?: $owner?->getIconURL('small');
+
+		if ($icon_url) {
+			$icon = elgg_format_element('div', ['class' => 'elgg-related-item-icon-holder'],
+				elgg_format_element('img', [
+					'src' => $icon_url,
+					'alt' => '',
+					'class' => ['elgg-related-item-icon', "elgg-related-{$subtype}-icon"],
+				])
+			);
+		}
+	}
+
+	$details = $url ? elgg_view('output/url', [
+		'href' => $url,
+		'text' => $item_title,
+		'encode_text' => true,
+		'class' => 'elgg-related-item-link',
+	]) : elgg_format_element('strong', [], $item_title, $encode);
+
+	if ($show_names && $owner) {
+		$details .= elgg_format_element('p', ['class' => 'small'],
+			elgg_echo('related-items:byline', [$owner->getDisplayName()]), $encode
+		);
+	}
+
+	if ($show_dates) {
+		$time = $show_timestamps ? elgg_format_element('time', [
+			'datetime' => date(DATE_ATOM, $related_item->time_created),
+		], date(elgg_echo('related-items:date-format'), $related_item->time_created), $encode)
+			: elgg_view_friendly_time($related_item->time_created);
+		$details .= elgg_format_element('p', ['class' => 'small'], $time);
+	}
+
+	if ($show_tags) {
+		$matched_tags = array_filter(normalize_tags($related_item->tags), static function ($tag) use ($current_tags) {
+			return in_array(elgg_strtolower($tag), $current_tags, true);
+		});
+		if ($matched_tags) {
+			$details .= elgg_format_element('div', ['class' => ['small', 'elgg-related-item-tags']],
+				elgg_view('output/tags', ['value' => array_values($matched_tags)])
+			);
+		}
+	}
+
+	if ($show_types) {
+		$details .= elgg_format_element('p', ['class' => ['small', 'elgg-related-item-subtype']], $label, $encode);
+	}
+
+	$cards .= elgg_format_element('div', [
+		'class' => ['elgg-related-item', "elgg-related-{$subtype}"],
+	], $icon . elgg_format_element('div', ['class' => 'elgg-related-item-title'], $details));
+} // end loop
+
+$list = elgg_format_element('div', [
+	'class' => 'elgg-related-items-list',
+	'style' => "--related-items-columns: {$column_count};",
+], $cards);
+
+echo elgg_format_element('div', ['class' => 'elgg-related-items'], $header . $list);
