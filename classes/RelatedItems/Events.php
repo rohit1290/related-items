@@ -3,7 +3,6 @@
 namespace RelatedItems;
 
 use Elgg\Event;
-use Elgg\Http\Request;
 
 class Events {
 
@@ -13,12 +12,11 @@ class Events {
 	}
 
 	public static function savePluginSettings(Event $event): void {
-		$request = $event->getParam('request');
-		if (!$request instanceof Request || $request->getParam('plugin_id') !== 'related-items') {
+		if (get_input('plugin_id') !== 'related-items') {
 			return;
 		}
 
-		$settings = $request->getParam('params');
+		$settings = get_input('params');
 		if (!is_array($settings)) {
 			return;
 		}
@@ -29,6 +27,7 @@ class Events {
 			}
 		}
 
-		$request->setParam('params', $settings, true);
+		// The core save action reads the normalized values through get_input().
+		set_input('params', $settings);
 	}
 }
